@@ -1,0 +1,79 @@
+/* =========================================================
+   theme.css — tema gelap, tombol tema, dan tombol refresh
+   Dimuat SETELAH style.css dan plant-result.css
+   ========================================================= */
+
+/* ---------- Tombol ganti tema (di topbar) ---------- */
+.theme-toggle {
+  width: 34px; height: 34px; display: grid; place-items: center; padding: 0;
+  border: 0; border-radius: 999px; color: #fff; background: rgba(255,255,255,.16);
+  transition: background .2s, transform .15s;
+}
+.theme-toggle:hover { background: rgba(255,255,255,.28); transform: rotate(12deg); }
+.theme-toggle svg { width: 18px; height: 18px; }
+.theme-toggle .icon-sun { display: none; }
+:root[data-theme="dark"] .theme-toggle .icon-sun { display: block; }
+:root[data-theme="dark"] .theme-toggle .icon-moon { display: none; }
+
+/* ---------- Tombol refresh (kartu Hasil Analisis Tanaman) ---------- */
+.plant-actions { display: flex; align-items: center; gap: 10px; }
+#plant-refresh:hover { color: var(--blue-600); border-color: var(--blue-100); background: var(--blue-50); }
+#plant-refresh.is-spinning svg { animation: refresh-spin .6s linear; }
+@keyframes refresh-spin { to { transform: rotate(360deg); } }
+
+/* =========================================================
+   TEMA GELAP
+   ========================================================= */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --blue-700: #93c5fd; --blue-100: #1e3a6b; --blue-50: #122241;
+  --green-bg: #0d2a1a; --yellow-bg: #2a2108; --red: #f87171;
+  --text: #e6edf7; --muted: #9aa8bd; --line: #26334a; --card: #111b2e;
+  --shadow: 0 10px 30px rgba(0,0,0,.45), 0 2px 6px rgba(0,0,0,.3);
+}
+
+[data-theme="dark"] body {
+  background: linear-gradient(160deg, #0a1222 0%, #0d1830 45%, #0a1428 100%) fixed;
+}
+[data-theme="dark"] .topbar {
+  background: linear-gradient(90deg, #172554, #1e40af 60%, #1d4ed8);
+  box-shadow: 0 4px 18px rgba(0,0,0,.5);
+}
+[data-theme="dark"] .card { border-color: rgba(255,255,255,.06); }
+
+/* pil, tag, tombol ikon */
+[data-theme="dark"] .status-pill.subtle,
+[data-theme="dark"] .live-tag { background: #1b2740; }
+[data-theme="dark"] .live-tag.is-live { background: rgba(248,113,113,.16); }
+[data-theme="dark"] .icon-button { background: #16233a; }
+[data-theme="dark"] .icon-button:hover { background: rgba(248,113,113,.12); border-color: #7f1d1d; }
+[data-theme="dark"] #plant-refresh:hover { background: var(--blue-50); border-color: var(--blue-100); }
+
+/* slider */
+[data-theme="dark"] .range-input {
+  background: linear-gradient(90deg, var(--blue-600) var(--fill, 10px), #26334a var(--fill, 10px));
+}
+[data-theme="dark"] .range-input::-webkit-slider-thumb { border-color: #111b2e; }
+[data-theme="dark"] .range-input::-moz-range-thumb { border-color: #111b2e; }
+
+/* ringkasan & info tile */
+[data-theme="dark"] .summary-item {
+  background: color-mix(in srgb, var(--c, var(--blue-500)) 14%, #111b2e);
+}
+[data-theme="dark"] .info-tile.is-off { --tc: #334155; --tb: #141f33; }
+[data-theme="dark"] .info-tile.is-error { --tc: #b91c1c; --tb: #2a1215; }
+
+/* input */
+[data-theme="dark"] .path-field,
+[data-theme="dark"] .select-field { background: #0f1a2d; }
+
+/* ---------- Kartu Hasil Analisis Tanaman ----------
+   plant-result.css punya warna pastel sendiri, jadi dibalik dengan filter.
+   Variabel dikembalikan ke nilai tema terang agar hasil balikannya konsisten. */
+[data-theme="dark"] #plant-result,
+[data-theme="dark"] .plant-badge {
+  --text: #0f172a; --muted: #64748b; --line: #e2e8f0; --card: #ffffff;
+  --blue-50: #eff6ff; --blue-100: #dbeafe; --blue-700: #1d4ed8;
+  --green-bg: #f0fdf4; --yellow-bg: #fffbeb; --red: #dc2626;
+  filter: invert(1) hue-rotate(180deg);
+}

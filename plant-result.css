@@ -1,0 +1,54 @@
+/* ---------- Hasil Analisis Tanaman ---------- */
+.plant-card .card-head { margin-bottom: 16px; }
+.plant-badge { padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 800; color: var(--muted); background: #f1f5f9; }
+.plant-badge.is-sick { color: var(--red); background: #fee2e2; }
+.plant-badge.is-healthy { color: var(--green); background: var(--green-bg); }
+.plant-badge.is-loading { color: var(--yellow); background: var(--yellow-bg); }
+
+.plant-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 26px 16px; text-align: center; color: var(--muted); border: 2px dashed var(--line); border-radius: 14px; }
+.plant-empty svg { width: 38px; height: 38px; color: var(--green); }
+.plant-empty strong { color: var(--text); font-size: 14px; }
+.plant-empty .button { margin-top: 4px; }
+
+.plant-loading { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 34px 16px; color: var(--muted); font-weight: 600; }
+.plant-spinner { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--blue-100); border-top-color: var(--blue-600); animation: plant-spin .8s linear infinite; }
+@keyframes plant-spin { to { transform: rotate(360deg); } }
+
+.plant-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 280px); gap: 20px; align-items: center; padding: 18px 20px; border-radius: 14px; border: 2px solid var(--tone, var(--blue-100)); background: color-mix(in srgb, var(--tone, var(--blue-500)) 7%, #fff); }
+.plant-hero.is-sick { --tone: var(--red); }
+.plant-hero.is-healthy { --tone: var(--green); }
+.plant-species { margin: 0 0 2px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.plant-diagnosis { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 800; color: var(--text); overflow-wrap: anywhere; }
+.plant-sev { display: inline-block; margin-top: 10px; padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 800; color: #fff; background: var(--muted); }
+.plant-sev.sev-rendah { background: var(--green); }
+.plant-sev.sev-sedang { background: var(--yellow); }
+.plant-sev.sev-tinggi { background: var(--red); }
+
+.plant-conf-label { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.plant-conf-label b { color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; }
+.bar { height: 10px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+.bar > i { display: block; height: 100%; width: var(--w, 0%); border-radius: inherit; background: var(--tone, var(--blue-600)); transition: width .5s ease; }
+
+.plant-warn { display: flex; gap: 10px; margin-top: 14px; padding: 12px 14px; border-radius: 12px; font-size: 13px; font-weight: 600; color: #92400e; background: var(--yellow-bg); border: 1.5px solid var(--yellow-bd); }
+
+.plant-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-top: 16px; }
+.plant-fact { padding: 14px 16px; border-radius: 14px; background: var(--blue-50); border: 1.5px solid var(--blue-100); }
+.plant-fact h3 { margin: 0 0 6px; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; color: var(--blue-700); }
+.plant-fact h3 svg { width: 18px; height: 18px; }
+.plant-fact p { margin: 0; font-size: 13px; color: var(--text); }
+.plant-fact.water { background: #ecfeff; border-color: #a5f3fc; }
+.plant-fact.water h3 { color: #0e7490; }
+
+.plant-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.plant-steps li { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; }
+.plant-steps li::before { content: ""; flex: 0 0 auto; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; background: var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='m5.5 10.5 3 3 6-6.5' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% no-repeat; }
+
+.plant-alt { margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--line); }
+.plant-alt h3 { margin: 0 0 10px; font-size: 13px; font-weight: 800; color: var(--muted); }
+.plant-alt-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 2fr) 48px; align-items: center; gap: 12px; padding: 4px 0; font-size: 13px; }
+.plant-alt-row span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plant-alt-row span:last-child { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.plant-disclaimer { margin: 14px 0 0; font-size: 12px; color: var(--muted); }
+
+@media (max-width: 700px) { .plant-hero { grid-template-columns: 1fr; } .plant-diagnosis { font-size: 20px; } }
+@media (prefers-reduced-motion: reduce) { .bar > i { transition: none; } .plant-spinner { animation-duration: 2s; } }
