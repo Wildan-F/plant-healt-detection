@@ -55,15 +55,25 @@ button, input { font: inherit; color: inherit; }
 .skip { position: absolute; left: 12px; top: -48px; background: var(--green); color: #fff; padding: 8px 14px; border-radius: 999px; z-index: 10; }
 .skip:focus { top: 12px; }
 
+/* Kontainer kaca besar (area bergaris merah) */
+.shell {
+  max-width: 1280px; margin: 20px auto; padding: 24px;
+  background: rgba(255, 255, 255, .22); border: 1.5px solid rgba(255, 255, 255, .7);
+  border-radius: 36px; box-shadow: 0 20px 60px rgba(20, 90, 50, .25), inset 0 0 0 1px rgba(255, 255, 255, .25);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+[data-theme="dark"] .shell { background: rgba(8, 28, 17, .35); border-color: rgba(255, 255, 255, .18); box-shadow: 0 20px 60px rgba(0, 0, 0, .5); }
+
 /* Shell kaca besar yang membungkus seluruh aplikasi */
 .shell {
-  width: min(1400px, calc(100% - 32px));
+  max-width: 1400px;
+  width: calc(100% - 32px);
   margin: 16px auto;
-  padding: 20px;
+  padding: 16px 16px 20px;
 
   background: rgba(255, 255, 255, .22);
   border: 1.5px solid rgba(255, 255, 255, .75);
-  border-radius: 36px;
+  border-radius: 40px;
 
   box-shadow: 0 20px 60px rgba(10, 70, 35, .28),
               inset 0 0 0 1px rgba(255, 255, 255, .25);
@@ -76,7 +86,8 @@ button, input { font: inherit; color: inherit; }
   box-shadow: 0 20px 60px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 255, 255, .05);
 }
 .shell .topbar, .shell .layout, .shell .warning { max-width: none; }
-.shell .warning { margin: 0 0 14px; }
+.shell .warning { margin: 0 24px 8px; }
+.foot { margin-top: -12px; }
 
 /* Header */
 .topbar {
@@ -84,7 +95,6 @@ button, input { font: inherit; color: inherit; }
   padding: 0 0 18px;
 }
 .brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.brand > div { min-width: 0; }
 .brand-mark {
   width: 52px; height: 52px; flex: none; padding: 10px; border-radius: 16px; color: #fff;
   background: linear-gradient(135deg, #34d399, var(--green-ink)); box-shadow: 0 6px 16px rgba(22,163,74,.4);
@@ -118,12 +128,11 @@ button, input { font: inherit; color: inherit; }
 
 /* Layout */
 .layout {
-  display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); gap: 22px; align-items: start;
+  display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(300px, 1fr); gap: 22px; align-items: start;
   padding: 0;
 }
-.side { display: grid; gap: 18px; min-width: 0; }
+.side { display: grid; gap: 18px; }
 .panel {
-  min-width: 0;
   background: var(--raised); border: 1px solid var(--glass-line); border-radius: var(--radius);
   padding: 20px; box-shadow: var(--shadow);
   backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
@@ -251,96 +260,34 @@ button, input { font: inherit; color: inherit; }
 .metrics dt { color: var(--muted); font-size: .7rem; font-weight: 600; }
 .metrics dd { font-size: 1.2rem; font-weight: 800; }
 
-.foot { width: min(1400px, calc(100% - 32px)); margin: 0 auto; padding: 0 4px 28px; }
+.foot { max-width: 1280px; margin: 0 auto; padding: 0 24px 32px; }
 .foot p {
-  display: inline-block; padding: 10px 18px; border-radius: 20px; font-size: .78rem; line-height: 1.45; color: var(--muted);
+  display: inline-block; padding: 8px 16px; border-radius: 999px; font-size: .78rem; color: var(--muted);
   background: var(--raised); border: 1px solid var(--glass-line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
 }
 
 /* Kartu unggah mandiri */
 .upload-card {
-  min-width: 0;
   display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
   padding: 18px 20px; border: 2px dashed var(--green); border-radius: var(--radius); background: var(--green-soft);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
 }
-.upload-card > div { min-width: 0; flex: 1 1 200px; }
 .upload-card h2 { font-size: 1.05rem; font-weight: 800; }
-.upload-card p { color: var(--muted); font-size: .86rem; max-width: 32ch; }
+.upload-card p { color: var(--muted); font-size: .86rem; max-width: 30ch; }
 .upload-card .btn { flex: none; }
 
-/* Responsif: Tablet / iPad landscape & desktop kecil (<= 1024px) */
-@media (max-width: 1024px) {
-  body { background-attachment: scroll; }
-  .shell { width: calc(100% - 24px); margin: 12px auto; padding: 16px; border-radius: 30px; }
-  .layout { grid-template-columns: minmax(0, 1.1fr) minmax(280px, 1fr); gap: 18px; }
-  .foot { width: calc(100% - 24px); padding: 0 2px 24px; }
-}
-
-/* Responsif: Tablet & iPad portrait (<= 900px) */
+/* Responsif */
 @media (max-width: 900px) {
-  .layout { grid-template-columns: 1fr; gap: 18px; }
-  .side { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
-  .upload-card { grid-column: 1 / -1; }
+  .shell { margin: 12px; border-radius: 28px; }
+  .layout { grid-template-columns: 1fr; }
+  .shell { margin: 12px; padding: 16px; border-radius: 28px; }
+  .foot { padding: 0 16px 28px; }
 }
-
-/* Responsif: HP Large (<= 599px) */
-@media (max-width: 599px) {
-  .shell { width: calc(100% - 16px); margin: 8px auto; padding: 12px; border-radius: 24px; }
-  .topbar { gap: 12px; padding-bottom: 14px; }
-  .brand-mark { width: 44px; height: 44px; padding: 8px; border-radius: 14px; }
-  .brand p { font-size: .82rem; }
-  .side { grid-template-columns: 1fr; gap: 14px; }
-  .panel { padding: 16px; border-radius: 20px; }
-  .corners i { width: 30px; height: 30px; border-width: 3px; }
-  .corners i:nth-child(1) { top: 12px; left: 12px; border-top-left-radius: 12px; }
-  .corners i:nth-child(2) { top: 12px; right: 12px; border-top-right-radius: 12px; }
-  .corners i:nth-child(3) { bottom: 12px; left: 12px; border-bottom-left-radius: 12px; }
-  .corners i:nth-child(4) { bottom: 12px; right: 12px; border-bottom-right-radius: 12px; }
-  .controls .btn { flex: 1 1 calc(50% - 10px); padding: 0 12px; }
+@media (max-width: 520px) {
+  .panel { padding: 14px; }
+  .controls .btn { flex: 1 1 calc(50% - 10px); padding: 0 10px; }
   .controls .btn.primary { flex-basis: 100%; }
-  .upload-card { padding: 16px; gap: 12px; }
-  .upload-card p { max-width: none; }
-  .upload-card .btn { width: 100%; }
-  .foot { width: calc(100% - 16px); padding: 0 0 20px; }
-  .foot p { display: block; text-align: center; border-radius: 16px; padding: 10px 14px; }
-}
-
-/* Responsif: HP Reguler (<= 420px) */
-@media (max-width: 420px) {
   .brand p { display: none; }
-  .topbar-side { width: 100%; justify-content: space-between; }
-  .chip { padding: 6px 10px; font-size: .68rem; }
-  .icon-btn { width: 38px; height: 38px; border-radius: 12px; }
-  .panel { padding: 14px; border-radius: 18px; }
-  .plant-hero { padding: 14px; gap: 10px; }
-  .plant-hero h3 { font-size: clamp(1.3rem, 6vw, 1.55rem); }
-  .empty { padding: 16px; gap: 6px; }
-  .empty svg { width: 42px; height: 42px; }
-  .empty h2 { font-size: 1rem; }
-  .empty p { font-size: .82rem; }
-}
-
-/* Responsif: HP Small (<= 359px) */
-@media (max-width: 359px) {
-  .shell { width: calc(100% - 10px); margin: 5px auto; padding: 10px; border-radius: 18px; }
-  .panel { padding: 12px; border-radius: 16px; }
-  .panel-head { flex-wrap: wrap; gap: 8px; }
-  .stage-head { gap: 6px; margin-bottom: 10px; }
-  .stage-head p { font-size: .78rem; }
-  .corners i { width: 24px; height: 24px; }
-  .corners i:nth-child(1) { top: 10px; left: 10px; border-top-left-radius: 10px; }
-  .corners i:nth-child(2) { top: 10px; right: 10px; border-top-right-radius: 10px; }
-  .corners i:nth-child(3) { bottom: 10px; left: 10px; border-bottom-left-radius: 10px; }
-  .corners i:nth-child(4) { bottom: 10px; right: 10px; border-bottom-right-radius: 10px; }
-  .empty { padding: 12px; gap: 4px; }
-  .empty svg { width: 34px; height: 34px; }
-  .empty h2 { font-size: .92rem; }
-  .empty p { font-size: .76rem; }
-  .controls .btn { flex: 1 1 100%; min-height: 42px; font-size: .86rem; }
-  .tiles, .metrics { gap: 8px; }
-  .plant-class-row { grid-template-columns: 56px 1fr 36px; gap: 8px; font-size: .8rem; }
-  .foot { width: calc(100% - 10px); padding: 0 0 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
