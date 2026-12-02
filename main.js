@@ -460,7 +460,7 @@ function capturePhoto() {
 // Perkecil gambar unggahan (sisi terpanjang maks 1280px) dan ratakan transparansi
 // di atas abu-abu netral (#808080) agar tidak ada artefak resize dan false positive.
 const MAX_IMAGE_SIDE = 1280;
-const NEUTRAL_BG = "#808080";
+const NEUTRAL_BG = "#404040";
 
 async function prepareImage(file) {
   try {
@@ -478,6 +478,19 @@ async function prepareImage(file) {
     ctx.fillRect(0, 0, w, hgt);
     ctx.drawImage(bmp, 0, 0, w, hgt);
     bmp.close?.();
+
+    // Ubah piksel putih terang (R, G, B > 240) menjadi abu-abu gelap (64, 64, 64)
+    // agar latar menyerupai studio pada dataset training.
+    const pixels = ctx.getImageData(0, 0, w, hgt);
+    const data = pixels.data;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] > 240 && data[i + 1] > 240 && data[i + 2] > 240) {
+        data[i] = 64;
+        data[i + 1] = 64;
+        data[i + 2] = 64;
+      }
+    }
+    ctx.putImageData(pixels, 0, 0);
     const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.92));
     if (blob) return URL.createObjectURL(blob);
   } catch (error) { console.warn("Gagal menyiapkan gambar, memakai file asli:", error); }
