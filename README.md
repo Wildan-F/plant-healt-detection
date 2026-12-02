@@ -54,7 +54,8 @@ Karena seluruh proses inferensi berjalan di browser (bukan di server), gambar ya
 
 | Fitur | Deskripsi |
 |---|---|
-| Deteksi via kamera | Mengambil foto daun langsung dari kamera perangkat (belakang) |
+| Deteksi foto | Mengambil foto daun langsung dari kamera perangkat (belakang) |
+| Deteksi Video | Mendeteksi tanaman secara langsung tanpa mengambil gambar |
 | Deteksi via unggah gambar | Memilih gambar dari galeri/perangkat untuk dianalisis |
 | Confidence threshold | Mengatur ambang batas minimum kepercayaan prediksi |
 | Panel hasil deteksi | Menampilkan kelas terdeteksi (Sehat/Sakit) beserta nilai confidence |
