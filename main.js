@@ -1,18 +1,22 @@
 import { YOLO, annotate } from "@ultralytics/yolo";
 
 /**
- * Deteksi Kesehatan Daun Tomat — YOLO26n di browser (Single Pass, 512x512)
+ * Deteksi Kesehatan Daun Tomat — YOLO di browser (single pass, 512px)
+ * - Live video: hanya menggambar kotak deteksi.
+ * - Foto ("Ambil foto" atau unggah): satu analisis lengkap (kondisi, saran, skor).
  */
 const CONFIG = Object.freeze({
-  defaultModelPath: "models/best.onnx",
+  modelPath: "models/best.onnx",
   confidence: 0.3, // ambang minimal kotak deteksi
-  diseasedMin: 0.55, // Diseased butuh skor minimal 55% agar cahaya kuning/backlight tidak mudah dianggap sakit
+  diseasedMin: 0.55, // skor minimal Diseased agar menjadi hasil
+  maxImageSide: 512, // sesuai ukuran input training
+  liveIntervalMs: 80, // jeda antar frame live agar perangkat tidak cepat panas
   facingMode: "environment",
   camera: { width: 1280, height: 960 },
   annotation: { lineWidth: 3, font: "600 14px Manrope, sans-serif", labels: true, keypoints: true },
 });
 const COLOR_BY_LABEL = { Healthy: "#16a34a", Diseased: "#dc2626" };
-const BOX_COLOR = { Healthy: "#16a34a", Diseased: "#eab308" };
+const BOX_COLOR = { Healthy: "#16a34a", Diseased: "#eab308" }; // hijau = sehat, kuning = sakit
 const DEVICE_ORDER = ["auto", "wasm", "cpu"];
 
 const $ = (id) => document.getElementById(id);
@@ -34,12 +38,12 @@ const missing = Object.entries(el).filter(([, n]) => !n).map(([k]) => k);
 if (missing.length) console.error("Elemen tidak ditemukan di index.html:", missing.join(", "));
 
 const state = {
-  model: null, stream: null, cameraOn: false, busy: false, isLoading: false,
+  model: null, stream: null, cameraOn: false, busy: false, loading: false,
   imageUrl: null, activeSource: null, lastFrom: null, statusType: "idle",
-  loopActive: false, frameRequest: 0, waitTimer: 0,
+  loopActive: false, timer: 0,
 };
 
-/* ---------- UI ---------- */
+/* ---------- Util UI ---------- */
 function h(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -93,7 +97,7 @@ function showSource(type) {
   syncButtons();
 }
 
-/* ---------- Label & hasil ---------- */
+/* ---------- Label & deteksi ---------- */
 function normalizeLabel(name) {
   const raw = String(name ?? "").trim();
   const n = raw.toLowerCase();
@@ -102,6 +106,7 @@ function normalizeLabel(name) {
   return raw || "Unknown";
 }
 
+/* Samakan nama dan warna kotak. Bila properti tidak bisa ditulis, abaikan. */
 function normalizeResults(results) {
   if (!Array.isArray(results?.boxes)) return;
   try {
@@ -109,14 +114,17 @@ function normalizeResults(results) {
       box.name = normalizeLabel(box.name);
       box.color = BOX_COLOR[box.name] || "#2563eb";
     }
-  } catch { /* read-only */ }
+  } catch { /* properti read-only */ }
 }
 
 function readDetections(results) {
   const boxes = Array.isArray(results?.boxes) ? results.boxes : [];
-  return boxes.map((b) => ({ name: normalizeLabel(b.name), conf: Number(b.conf) || 0 })).sort((a, b) => b.conf - a.conf);
+  return boxes
+    .map((b) => ({ name: normalizeLabel(b.name), conf: Number(b.conf) || 0 }))
+    .sort((a, b) => b.conf - a.conf);
 }
 
+/* ---------- Teks hasil ---------- */
 const PLANT_ADVICE = {
   Diseased: {
     subtitle: "Terindikasi sakit",
@@ -145,47 +153,48 @@ function setPlantBadge(text, tone = "") {
 }
 
 function classBar(label, conf, color) {
+  const pct = Math.round(conf * 100);
   const row = h("div", "plant-class-row");
   const bar = h("div", "bar");
   const fill = h("span");
-  fill.style.width = `${Math.round(conf * 100)}%`;
+  fill.style.width = `${pct}%`;
   fill.style.setProperty("--bar", color);
   bar.append(fill);
-  row.append(h("span", "", label), bar, h("b", "", `${Math.round(conf * 100)}%`));
+  row.append(h("span", "", label), bar, h("b", "", `${pct}%`));
   return row;
 }
 
-/* ---------- Indikator Development ---------- */
+/* Catatan developer: muncul saat hasil kosong atau belum meyakinkan. */
 function devNotice(dets, verdict) {
   if (dets.length > 0 && verdict !== "Tidak yakin") return null;
 
-  const box = h("div", "dev-empty-notice");
-  Object.assign(box.style, {
-    marginTop: "10px",
-    padding: "10px 12px",
-    borderRadius: "8px",
-    fontSize: "12px",
-    lineHeight: "1.5",
-    border: "1px dashed #f59e0b",
-    background: "rgba(245, 158, 11, 0.1)",
-    color: "inherit",
-  });
-
+  const box = h("div", "dev-notice");
+  const title = h("strong");
+  const body = h("div");
   if (!dets.length) {
-    box.innerHTML = `<strong>[DEV INFO] Raw Output Kosong (<code>boxes: []</code>)</strong><br>
-      Model tidak mengeluarkan kotak pada ambang <code>conf >= ${CONFIG.confidence}</code>.`;
+    title.textContent = "[DEV INFO] Raw output kosong (boxes: [])";
+    body.append(
+      document.createTextNode("Model tidak mengeluarkan kotak pada ambang conf >= "),
+      h("code", "", String(CONFIG.confidence)),
+      document.createTextNode("."),
+    );
   } else {
     const summary = dets.map((d) => `${d.name} (${Math.round(d.conf * 100)}%)`).join(", ");
-    box.innerHTML = `<strong>[DEV INFO] Skor Belum Meyakinkan</strong><br>
-      Deteksi mentah: <code>${summary}</code>. Cahaya tembus (backlight) sering membuat daun sehat terbaca sebagai <code>Diseased</code> dengan skor sedang (< ${Math.round(CONFIG.diseasedMin * 100)}%).`;
+    title.textContent = "[DEV INFO] Skor belum meyakinkan";
+    body.append(
+      document.createTextNode("Deteksi mentah: "),
+      h("code", "", summary),
+      document.createTextNode(` Cahaya tembus (backlight) sering membuat daun sehat terbaca sebagai Diseased dengan skor sedang (< ${Math.round(CONFIG.diseasedMin * 100)}%).`),
+    );
   }
+  box.append(title, body);
   return box;
 }
 
 /* Keputusan:
    - Diseased jika skor >= diseasedMin DAN lebih tinggi dari Healthy.
    - Healthy jika ada deteksi Healthy.
-   - Tidak yakin jika hanya ada deteksi Diseased dengan skor rendah (< diseasedMin). */
+   - Tidak yakin jika hanya ada Diseased dengan skor rendah. */
 function decideVerdict(best) {
   const sickScore = best.Diseased ?? 0;
   const healthyScore = best.Healthy ?? 0;
@@ -194,15 +203,13 @@ function decideVerdict(best) {
   return "Tidak yakin";
 }
 
-function renderPlant(dets, emptyMessage) {
+function renderPlant(dets, emptyMessage = "") {
   if (!dets.length) {
     const nodes = [
       h("div", "plant-empty", emptyMessage || "Ambil foto atau unggah gambar daun tomat untuk melihat hasil analisis."),
     ];
-    if (emptyMessage) {
-      const notice = devNotice(dets, "");
-      if (notice) nodes.push(notice);
-    }
+    const notice = emptyMessage ? devNotice(dets, "") : null;
+    if (notice) nodes.push(notice);
     el.plantResult.replaceChildren(...nodes);
     setPlantBadge(emptyMessage ? "Tidak terdeteksi" : "Belum ada");
     return;
@@ -230,22 +237,21 @@ function renderPlant(dets, emptyMessage) {
 
   const tone = verdict === "Diseased" ? "sick" : "healthy";
   const advice = PLANT_ADVICE[verdict];
-  const verdictConf = best[verdict];
+  const verdictPct = Math.round(best[verdict] * 100);
 
   const hero = h("div", `plant-hero tone-${tone}`);
   const left = h("div");
   left.append(h("small", "", "Tomat"), h("h3", "", verdict), h("span", "plant-sub", advice.subtitle));
   const conf = h("div", "plant-conf");
   const head = h("div", "plant-conf-head");
-  head.append(h("span", "", "Tingkat keyakinan"), h("b", "", `${Math.round(verdictConf * 100)}%`));
+  head.append(h("span", "", "Tingkat keyakinan"), h("b", "", `${verdictPct}%`));
   const bar = h("div", "bar");
   const fill = h("span");
-  fill.style.width = `${Math.round(verdictConf * 100)}%`;
+  fill.style.width = `${verdictPct}%`;
   bar.append(fill);
   conf.append(head, bar);
   hero.append(left, conf);
 
-  const grid = h("div", "plant-grid");
   const total = sick + healthy;
   const countText = total > 1 ? ` (${sick} Diseased, ${healthy} Healthy dari ${total} deteksi)` : "";
   const noteA = h("div", "plant-note");
@@ -255,15 +261,20 @@ function renderPlant(dets, emptyMessage) {
   const ul = h("ul");
   for (const tip of advice.tips) ul.append(h("li", "", tip));
   noteB.append(ul);
+  const grid = h("div", "plant-grid", undefined);
   grid.append(noteA, noteB);
 
   const classes = h("div", "plant-classes");
-  classes.append(h("h4", "", "Confidence per kelas"),
+  classes.append(
+    h("h4", "", "Confidence per kelas"),
     classBar("Healthy", best.Healthy ?? 0, COLOR_BY_LABEL.Healthy),
-    classBar("Diseased", best.Diseased ?? 0, COLOR_BY_LABEL.Diseased));
+    classBar("Diseased", best.Diseased ?? 0, COLOR_BY_LABEL.Diseased),
+  );
 
-  const disclaimer = h("p", "plant-disclaimer",
-    "Hasil ini perkiraan dari model AI yang hanya membedakan Healthy dan Diseased, bukan diagnosis ahli. Untuk kasus serius, konsultasikan dengan penyuluh pertanian.");
+  const disclaimer = h(
+    "p", "plant-disclaimer",
+    "Hasil ini perkiraan dari model AI yang hanya membedakan Healthy dan Diseased, bukan diagnosis ahli. Untuk kasus serius, konsultasikan dengan penyuluh pertanian.",
+  );
   el.plantResult.replaceChildren(hero, grid, classes, disclaimer);
   setPlantBadge(advice.subtitle, tone);
 }
@@ -279,7 +290,9 @@ function clearResult() {
 async function fetchModelFile(url, onProgress) {
   const response = await fetch(url, { cache: "no-cache" });
   if (!response.ok) throw new Error(`file model tidak ditemukan (HTTP ${response.status}) di ${url}`);
-  if ((response.headers.get("content-type") || "").includes("text/html")) throw new Error(`server mengembalikan halaman HTML, bukan file ONNX (${url})`);
+  if ((response.headers.get("content-type") || "").includes("text/html")) {
+    throw new Error(`server mengembalikan halaman HTML, bukan file ONNX (${url})`);
+  }
   const total = Number(response.headers.get("content-length")) || 0;
   let blob;
   if (response.body && total) {
@@ -294,73 +307,89 @@ async function fetchModelFile(url, onProgress) {
       onProgress?.(received / total);
     }
     blob = new Blob(chunks);
-  } else blob = await response.blob();
+  } else {
+    blob = await response.blob();
+  }
   if (blob.size < 1024) throw new Error("file model terlalu kecil atau tidak valid");
   const name = decodeURIComponent(url.split("/").pop().split("?")[0]) || "model.onnx";
   return new File([blob], name, { type: "application/octet-stream" });
 }
 
 async function loadModel() {
-  if (state.isLoading) return;
-  state.isLoading = true;
+  if (state.loading) return;
+  state.loading = true;
   el.modelState.textContent = "MEMUAT MODEL";
   setStatus("Memuat model dan menyiapkan runtime browser…", "loading");
   try {
-    const url = new URL(encodeURI(CONFIG.defaultModelPath), document.baseURI).href;
+    const url = new URL(encodeURI(CONFIG.modelPath), document.baseURI).href;
     const source = await fetchModelFile(url, (p) => setStatus(`Mengunduh model… ${Math.round(p * 100)}%`, "loading"));
     setStatus("Menyiapkan runtime ONNX (pertama kali bisa beberapa detik)…", "loading");
+
     let loaded = null, lastError = null;
     for (const device of DEVICE_ORDER) {
-      try { loaded = await YOLO.load(source, { device }); break; }
-      catch (err) { lastError = err; console.warn(`YOLO.load gagal dengan device "${device}":`, err); }
+      try {
+        loaded = await YOLO.load(source, { device });
+        break;
+      } catch (err) {
+        lastError = err;
+        console.warn(`YOLO.load gagal dengan device "${device}":`, err);
+      }
     }
     if (!loaded) throw lastError || new Error("runtime ONNX gagal dijalankan");
+
     state.model = loaded;
     el.modelState.textContent = "MODEL SIAP";
     el.deviceState.textContent = `DEVICE ${String(loaded.device || "auto").toUpperCase()}`;
-    setStatus(state.cameraOn ? "Model siap. Deteksi live berjalan. Tekan Ambil foto untuk hasil analisis." : "Model siap. Nyalakan kamera atau unggah gambar.", state.cameraOn ? "running" : "ready");
+    setStatus(
+      state.cameraOn
+        ? "Model siap. Deteksi live berjalan. Tekan Ambil foto untuk hasil analisis."
+        : "Model siap. Nyalakan kamera atau unggah gambar.",
+      state.cameraOn ? "running" : "ready",
+    );
     el.previewHint.textContent = "Model termuat. Nyalakan kamera atau unggah gambar untuk memulai.";
     if (state.cameraOn) runCameraLoop();
   } catch (error) {
     console.error("Gagal memuat model:", error);
     state.model = null;
     el.modelState.textContent = "MODEL ERROR";
-    setStatus(`Gagal memuat model: ${error?.message || "kesalahan tidak diketahui"}. Pastikan file ada di ${CONFIG.defaultModelPath}.`, "error");
+    setStatus(`Gagal memuat model: ${error?.message || "kesalahan tidak diketahui"}. Pastikan file ada di ${CONFIG.modelPath}.`, "error");
   } finally {
-    state.isLoading = false;
+    state.loading = false;
     syncButtons();
   }
 }
 
-/* ---------- Analisis satu foto (Single Pass) ---------- */
+/* ---------- Sumber gambar ---------- */
 function setImageSource(url) {
   if (state.imageUrl) URL.revokeObjectURL(state.imageUrl);
   state.imageUrl = url;
 }
 
-/* Tampilkan semua kotak yang lolos ambang confidence agar kotak deteksi selalu sinkron dengan hasil */
-function visibleResults(results) {
-  const boxes = Array.isArray(results?.boxes) ? results.boxes : [];
-  return { ...results, boxes };
+/* Salin gambar diam ke canvas, sama seperti frame video, agar jalur inferensinya sama. */
+function toCanvas(image) {
+  const frame = document.createElement("canvas");
+  frame.width = image.naturalWidth || image.width;
+  frame.height = image.naturalHeight || image.height;
+  frame.getContext("2d").drawImage(image, 0, 0);
+  return frame;
 }
 
+/* ---------- Analisis satu foto ---------- */
 async function analyze(image) {
-  if (!state.model) { setStatus("Foto siap. Menunggu model selesai dimuat.", "ready"); return; }
+  if (!state.model) {
+    setStatus("Foto siap. Menunggu model selesai dimuat.", "ready");
+    return;
+  }
   state.busy = true;
   syncButtons();
   try {
     setStatus("Menganalisis foto…", "loading");
-    const frame = document.createElement("canvas");
-    frame.width = image.naturalWidth || image.width;
-    frame.height = image.naturalHeight || image.height;
-    frame.getContext("2d").drawImage(image, 0, 0);
-
+    const frame = toCanvas(image);
     const results = await state.model.predict(frame, { conf: CONFIG.confidence });
     normalizeResults(results);
-    const shown = visibleResults(results);
-    await annotate(el.canvas, frame, shown, CONFIG.annotation);
+    await annotate(el.canvas, frame, results, CONFIG.annotation);
 
-    const dets = readDetections(shown);
+    const dets = readDetections(results);
     console.log("Deteksi foto (single pass):", dets);
 
     const ms = results?.speed?.inference;
@@ -370,7 +399,7 @@ async function analyze(image) {
 
     renderPlant(
       dets,
-      dets.length ? "" : "Tidak ada daun terdeteksi. Coba foto ulang dengan daun lebih dekat dan cahaya cukup."
+      dets.length ? "" : "Tidak ada daun terdeteksi. Coba foto ulang dengan daun lebih dekat dan cahaya cukup.",
     );
     setStatus("Analisis selesai.", "ready");
   } catch (error) {
@@ -390,6 +419,7 @@ function loadAndAnalyze(url, from, label) {
   setStatus("Memuat foto…", "loading");
   setPreviewMode("HASIL FOTO");
   el.previewHint.textContent = label;
+
   const image = new Image();
   image.decoding = "async";
   image.onload = async () => {
@@ -404,13 +434,18 @@ function loadAndAnalyze(url, from, label) {
 /* ---------- Kamera ---------- */
 function stopCamera() {
   state.cameraOn = false;
-  if (state.frameRequest) cancelAnimationFrame(state.frameRequest);
-  state.frameRequest = 0;
-  clearTimeout(state.waitTimer);
-  if (state.stream) { for (const t of state.stream.getTracks()) t.stop(); state.stream = null; }
+  clearTimeout(state.timer);
+  state.timer = 0;
+  if (state.stream) {
+    for (const t of state.stream.getTracks()) t.stop();
+    state.stream = null;
+  }
   el.video.pause();
   el.video.srcObject = null;
-  if (state.activeSource === "camera") { showSource(null); setPreviewMode("STANDBY"); }
+  if (state.activeSource === "camera") {
+    showSource(null);
+    setPreviewMode("STANDBY");
+  }
   syncButtons();
   renderTiles();
 }
@@ -441,7 +476,12 @@ async function startCamera() {
     showSource("camera");
     el.previewHint.textContent = "Kotak live hanya panduan. Tekan Ambil foto untuk hasil analisis.";
     setPreviewMode("KAMERA LIVE", true);
-    setStatus(state.model ? "Kamera aktif. Deteksi live berjalan. Tekan Ambil foto untuk hasil analisis." : "Kamera aktif. Menunggu model selesai dimuat.", "running");
+    setStatus(
+      state.model
+        ? "Kamera aktif. Deteksi live berjalan. Tekan Ambil foto untuk hasil analisis."
+        : "Kamera aktif. Menunggu model selesai dimuat.",
+      "running",
+    );
     runCameraLoop();
   } catch (error) {
     console.error("Gagal menyalakan kamera:", error);
@@ -457,54 +497,64 @@ async function startCamera() {
   }
 }
 
+/* Loop live: hanya menggambar kotak. Dijamin satu loop saja (timer lama dibersihkan dulu). */
 async function runCameraLoop() {
+  clearTimeout(state.timer);
   if (!state.cameraOn || state.loopActive) return;
-  if (!state.model) { state.waitTimer = setTimeout(runCameraLoop, 300); return; }
+  if (!state.model) {
+    state.timer = setTimeout(runCameraLoop, 300);
+    return;
+  }
+
   state.loopActive = true;
-  let failed = false;
+  let ok = true;
   try {
     const results = await state.model.predict(el.video, { conf: CONFIG.confidence });
     if (state.cameraOn) {
       normalizeResults(results);
-      const shown = visibleResults(results);
-      await annotate(el.canvas, el.video, shown, CONFIG.annotation);
+      await annotate(el.canvas, el.video, results, CONFIG.annotation);
       const ms = results?.speed?.inference;
-      el.detectionCount.textContent = String(readDetections(shown).length);
+      el.detectionCount.textContent = String(readDetections(results).length);
       el.inferenceTime.textContent = Number.isFinite(ms) ? ms.toFixed(1) : "—";
     }
   } catch (error) {
-    failed = true;
+    ok = false;
     console.error("Deteksi live gagal:", error);
     stopCamera();
     setStatus(`Deteksi live berhenti: ${error?.message || "kesalahan tidak diketahui"}`, "error");
   } finally {
     state.loopActive = false;
   }
-  if (!failed && state.cameraOn) state.waitTimer = setTimeout(runCameraLoop, 80);
+  if (ok && state.cameraOn) state.timer = setTimeout(runCameraLoop, CONFIG.liveIntervalMs);
 }
 
 function capturePhoto() {
   if (!state.cameraOn || !state.model || state.busy) return;
   const w = el.video.videoWidth, hgt = el.video.videoHeight;
-  if (!w || !hgt) { setStatus("Kamera belum siap. Tunggu sebentar lalu coba lagi.", "error"); return; }
+  if (!w || !hgt) {
+    setStatus("Kamera belum siap. Tunggu sebentar lalu coba lagi.", "error");
+    return;
+  }
   const snap = document.createElement("canvas");
   snap.width = w;
   snap.height = hgt;
   snap.getContext("2d").drawImage(el.video, 0, 0, w, hgt);
   stopCamera();
   snap.toBlob((blob) => {
-    if (!blob) { setStatus("Gagal mengambil foto. Coba lagi.", "error"); return; }
+    if (!blob) {
+      setStatus("Gagal mengambil foto. Coba lagi.", "error");
+      return;
+    }
     loadAndAnalyze(URL.createObjectURL(blob), "camera", "Foto dari kamera. Tekan Foto ulang untuk mengambil lagi.");
   }, "image/jpeg", 0.92);
 }
 
-// Perkecil gambar unggahan sesuai ukuran input training (512px) tanpa mengubah warna piksel asli
-const MAX_IMAGE_SIDE = 512;
-
+/* ---------- Unggahan ---------- */
+/* Perkecil gambar unggahan ke maxImageSide tanpa mengubah warna piksel asli. */
 async function prepareImage(file) {
   try {
     const bmp = await createImageBitmap(file);
-    const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(bmp.width, bmp.height));
+    const scale = Math.min(1, CONFIG.maxImageSide / Math.max(bmp.width, bmp.height));
     const w = Math.round(bmp.width * scale);
     const hgt = Math.round(bmp.height * scale);
     const c = document.createElement("canvas");
@@ -516,15 +566,20 @@ async function prepareImage(file) {
     ctx.drawImage(bmp, 0, 0, w, hgt);
     bmp.close?.();
 
-    const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.92));
+    const blob = await new Promise((resolve) => c.toBlob(resolve, "image/jpeg", 0.92));
     if (blob) return URL.createObjectURL(blob);
-  } catch (error) { console.warn("Gagal menyiapkan gambar, memakai file asli:", error); }
+  } catch (error) {
+    console.warn("Gagal menyiapkan gambar, memakai file asli:", error);
+  }
   return URL.createObjectURL(file);
 }
 
 async function analyzeFile(file) {
   if (!file) return;
-  if (!file.type.startsWith("image/")) { setStatus("Pilih file gambar yang didukung.", "error"); return; }
+  if (!file.type.startsWith("image/")) {
+    setStatus("Pilih file gambar yang didukung.", "error");
+    return;
+  }
   stopCamera();
   loadAndAnalyze(await prepareImage(file), "file", `Gambar lokal: ${file.name}`);
 }
@@ -536,7 +591,9 @@ function clearAll() {
   el.image.removeAttribute("src");
   showSource(null);
   setPreviewMode("STANDBY");
-  el.previewHint.textContent = state.model ? "Model termuat. Nyalakan kamera atau unggah gambar untuk memulai." : "Media Anda hanya diproses di sesi browser ini.";
+  el.previewHint.textContent = state.model
+    ? "Model termuat. Nyalakan kamera atau unggah gambar untuk memulai."
+    : "Media Anda hanya diproses di sesi browser ini.";
   clearResult();
   setStatus(state.model ? "Model siap. Menunggu input." : "Menunggu inisialisasi model", state.model ? "ready" : "idle");
 }
@@ -548,10 +605,12 @@ function applyTheme(theme, save) {
   metaThemeColor?.setAttribute("content", theme === "dark" ? "#0e1812" : "#1d8a4b");
   el.themeToggle.setAttribute("aria-pressed", String(theme === "dark"));
   el.themeToggle.title = theme === "dark" ? "Ganti ke tema terang" : "Ganti ke tema gelap";
-  if (save) { try { localStorage.setItem("theme", theme); } catch { /* abaikan */ } }
+  if (save) {
+    try { localStorage.setItem("theme", theme); } catch { /* abaikan */ }
+  }
 }
 
-/* ---------- Event & inisialisasi ---------- */
+/* ---------- Event ---------- */
 el.startCamera.addEventListener("click", startCamera);
 el.captureBtn.addEventListener("click", capturePhoto);
 el.retakeBtn.addEventListener("click", startCamera);
@@ -563,7 +622,7 @@ el.stopCamera.addEventListener("click", () => {
 el.clearPreview.addEventListener("click", clearAll);
 el.plantRefresh.addEventListener("click", () => {
   el.plantRefresh.classList.remove("is-spinning");
-  void el.plantRefresh.offsetWidth;
+  void el.plantRefresh.offsetWidth; // paksa reflow agar animasi berjalan ulang
   el.plantRefresh.classList.add("is-spinning");
   clearAll();
 });
@@ -574,7 +633,8 @@ el.imageFile.addEventListener("change", (e) => {
   e.target.value = "";
 });
 el.themeToggle.addEventListener("click", () => {
-  applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark", true);
+  const dark = document.documentElement.getAttribute("data-theme") === "dark";
+  applyTheme(dark ? "light" : "dark", true);
 });
 try {
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
@@ -582,8 +642,10 @@ try {
   });
 } catch { /* abaikan */ }
 
+// Matikan kamera saat halaman ditutup atau dimuat ulang.
 window.addEventListener("beforeunload", () => stopCamera());
 
+/* ---------- Inisialisasi ---------- */
 applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light", false);
 setPreviewMode("STANDBY");
 clearResult();
