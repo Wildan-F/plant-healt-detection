@@ -2,8 +2,8 @@ import { YOLO, annotate } from "@ultralytics/yolo";
 
 /**
  * Deteksi Kesehatan Daun Tomat — YOLO26n di browser
- * Cara kerja: satu foto = satu analisis = satu skor confidence.
- * Kamera hanya pratinjau; tombol "Ambil foto" membekukan satu frame lalu dianalisis sekali.
+ * Kamera berjalan sebagai video live (kotak deteksi saja). Hasil analisis lengkap
+ * (kondisi, saran, skor) hanya muncul lewat "Ambil foto" atau unggah gambar: satu foto = satu skor.
  */
 const CONFIG = Object.freeze({
   defaultModelPath: "models/best (2).onnx",
@@ -13,6 +13,8 @@ const CONFIG = Object.freeze({
   annotation: { lineWidth: 3, font: "600 14px Manrope, sans-serif", labels: true, keypoints: true },
 });
 const COLOR_BY_LABEL = { Healthy: "#16a34a", Diseased: "#dc2626" };
+// Warna kotak deteksi: hijau = sehat, kuning = sakit.
+const BOX_COLOR = { Healthy: "#16a34a", Diseased: "#eab308" };
 const DEVICE_ORDER = ["auto", "wasm", "cpu"];
 
 const $ = (id) => document.getElementById(id);
@@ -36,6 +38,7 @@ if (missing.length) console.error("Elemen tidak ditemukan di index.html:", missi
 const state = {
   model: null, stream: null, cameraOn: false, busy: false, isLoading: false,
   imageUrl: null, activeSource: null, lastFrom: null, statusType: "idle",
+  loopActive: false, frameRequest: 0, waitTimer: 0,
 };
 
 /* ---------- UI ---------- */
@@ -76,7 +79,7 @@ function renderTiles() {
   el.infoCamera.textContent = state.cameraOn ? "Aktif" : "Nonaktif";
   el.tileCamera.classList.toggle("is-off", !state.cameraOn);
   const t = state.statusType;
-  const label = t === "error" ? "Error" : t === "loading" ? "Memproses" : state.cameraOn ? "Siap foto" : t === "ready" ? "Siap" : "Menunggu";
+  const label = t === "error" ? "Error" : t === "loading" ? "Memproses" : state.cameraOn ? "Live" : t === "ready" ? "Siap" : "Menunggu";
   el.infoStatus.textContent = label;
   el.tileStatus.classList.toggle("is-error", label === "Error");
   el.tileStatus.classList.toggle("is-off", label === "Menunggu");
@@ -86,9 +89,9 @@ function showSource(type) {
   state.activeSource = type;
   el.video.classList.toggle("is-visible", type === "camera");
   el.image.classList.toggle("is-visible", type === "image");
-  el.canvas.classList.toggle("is-visible", type === "image");
+  el.canvas.classList.toggle("is-visible", type !== null);
   el.emptyState.hidden = type !== null;
-  if (type !== "image") { el.canvas.width = 0; el.canvas.height = 0; }
+  if (type === null) { el.canvas.width = 0; el.canvas.height = 0; }
   syncButtons();
 }
 
@@ -103,7 +106,12 @@ function normalizeLabel(name) {
 
 function normalizeResults(results) {
   if (!Array.isArray(results?.boxes)) return;
-  try { for (const box of results.boxes) box.name = normalizeLabel(box.name); } catch { /* read-only */ }
+  try {
+    for (const box of results.boxes) {
+      box.name = normalizeLabel(box.name);
+      box.color = BOX_COLOR[box.name] || "#2563eb";
+    }
+  } catch { /* read-only */ }
 }
 
 function readDetections(results) {
@@ -255,8 +263,9 @@ async function loadModel() {
     state.model = loaded;
     el.modelState.textContent = "MODEL SIAP";
     el.deviceState.textContent = `DEVICE ${String(loaded.device || "auto").toUpperCase()}`;
-    setStatus(state.cameraOn ? "Model siap. Arahkan kamera ke daun lalu tekan Ambil foto." : "Model siap. Nyalakan kamera atau unggah gambar.", state.cameraOn ? "running" : "ready");
+    setStatus(state.cameraOn ? "Model siap. Deteksi live berjalan. Tekan Ambil foto untuk hasil analisis." : "Model siap. Nyalakan kamera atau unggah gambar.", state.cameraOn ? "running" : "ready");
     el.previewHint.textContent = "Model termuat. Nyalakan kamera atau unggah gambar untuk memulai.";
+    if (state.cameraOn) runCameraLoop();
   } catch (error) {
     console.error("Gagal memuat model:", error);
     state.model = null;
@@ -322,6 +331,9 @@ function loadAndAnalyze(url, from, label) {
 /* ---------- Kamera ---------- */
 function stopCamera() {
   state.cameraOn = false;
+  if (state.frameRequest) cancelAnimationFrame(state.frameRequest);
+  state.frameRequest = 0;
+  clearTimeout(state.waitTimer);
   if (state.stream) { for (const t of state.stream.getTracks()) t.stop(); state.stream = null; }
   el.video.pause();
   el.video.srcObject = null;
@@ -354,9 +366,10 @@ async function startCamera() {
     await el.video.play();
     state.cameraOn = true;
     showSource("camera");
-    el.previewHint.textContent = "Arahkan ke satu daun, lalu tekan Ambil foto.";
+    el.previewHint.textContent = "Kotak live hanya panduan. Tekan Ambil foto untuk hasil analisis.";
     setPreviewMode("KAMERA LIVE", true);
-    setStatus(state.model ? "Kamera aktif. Tekan Ambil foto untuk menganalisis." : "Kamera aktif. Menunggu model selesai dimuat.", "running");
+    setStatus(state.model ? "Kamera aktif. Deteksi live berjalan. Tekan Ambil foto untuk hasil analisis." : "Kamera aktif. Menunggu model selesai dimuat.", "running");
+    runCameraLoop();
   } catch (error) {
     console.error("Gagal menyalakan kamera:", error);
     stopCamera();
@@ -369,6 +382,32 @@ async function startCamera() {
     setStatus(reasons[error?.name] || `Tidak bisa menyalakan kamera: ${error?.message || "kesalahan tidak diketahui"}`, "error");
     setPreviewMode("KAMERA ERROR");
   }
+}
+
+// Deteksi live: hanya menggambar kotak. Hasil analisis lengkap tidak diperbarui di sini.
+async function runCameraLoop() {
+  if (!state.cameraOn || state.loopActive) return;
+  if (!state.model) { state.waitTimer = setTimeout(runCameraLoop, 300); return; }
+  state.loopActive = true;
+  let failed = false;
+  try {
+    const results = await state.model.predict(el.video, { conf: CONFIG.confidence });
+    if (state.cameraOn) {
+      normalizeResults(results);
+      await annotate(el.canvas, el.video, results, CONFIG.annotation);
+      const ms = results?.speed?.inference;
+      el.detectionCount.textContent = String(readDetections(results).length);
+      el.inferenceTime.textContent = Number.isFinite(ms) ? ms.toFixed(1) : "—";
+    }
+  } catch (error) {
+    failed = true;
+    console.error("Deteksi live gagal:", error);
+    stopCamera();
+    setStatus(`Deteksi live berhenti: ${error?.message || "kesalahan tidak diketahui"}`, "error");
+  } finally {
+    state.loopActive = false;
+  }
+  if (!failed && state.cameraOn) state.frameRequest = requestAnimationFrame(runCameraLoop);
 }
 
 function capturePhoto() {
