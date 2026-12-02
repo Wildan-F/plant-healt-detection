@@ -158,6 +158,33 @@ function classBar(label, conf, color) {
   return row;
 }
 
+/* ---------- Indikator Development (Diagnostik Kosong / Terfilter) ---------- */
+function devNotice(rawDets, shownDets) {
+  if (shownDets.length > 0) return null;
+
+  const box = h("div", "dev-empty-notice");
+  Object.assign(box.style, {
+    marginTop: "10px",
+    padding: "10px 12px",
+    borderRadius: "8px",
+    fontSize: "12px",
+    lineHeight: "1.5",
+    border: "1px dashed #f59e0b",
+    background: "rgba(245, 158, 11, 0.1)",
+    color: "inherit",
+  });
+
+  if (!rawDets.length) {
+    box.innerHTML = `<strong>[DEV INFO] Raw Output Kosong (<code>boxes: []</code>)</strong><br>
+      Model tidak menemukan objek daun sama sekali pada ambang <code>conf >= ${CONFIG.confidence}</code>. Kemungkinan pencahayaan, jarak terlalu dekat (makro), atau komposisi di luar pola dataset.`;
+  } else {
+    const summary = rawDets.map((d) => `${d.name} (${Math.round(d.conf * 100)}%)`).join(", ");
+    box.innerHTML = `<strong>[DEV INFO] Deteksi Ditahan Filter</strong><br>
+      Model mengeluarkan kotak mentah: <code>${summary}</code>, tetapi disembunyikan karena di bawah ambang <code>diseasedMin (${CONFIG.diseasedMin * 100}%)</code>.`;
+  }
+  return box;
+}
+
 /* Keputusan: Diseased hanya jika skornya >= diseasedMin DAN lebih tinggi dari Healthy.
    Jika tidak, Healthy bila ada; bila tidak ada keduanya, "Tidak yakin". */
 function decideVerdict(best) {
@@ -168,9 +195,16 @@ function decideVerdict(best) {
   return "Tidak yakin";
 }
 
-function renderPlant(dets, emptyMessage) {
+function renderPlant(dets, emptyMessage, rawDets = []) {
   if (!dets.length) {
-    el.plantResult.replaceChildren(h("div", "plant-empty", emptyMessage || "Ambil foto atau unggah gambar daun tomat untuk melihat hasil analisis."));
+    const nodes = [
+      h("div", "plant-empty", emptyMessage || "Ambil foto atau unggah gambar daun tomat untuk melihat hasil analisis."),
+    ];
+    if (emptyMessage) {
+      const notice = devNotice(rawDets, dets);
+      if (notice) nodes.push(notice);
+    }
+    el.plantResult.replaceChildren(...nodes);
     setPlantBadge(emptyMessage ? "Tidak terdeteksi" : "Belum ada");
     return;
   }
@@ -321,14 +355,32 @@ async function analyze(image) {
     normalizeResults(results);
     const shown = visibleResults(results);
     await annotate(el.canvas, frame, shown, CONFIG.annotation);
+
+    const rawDets = readDetections(results);
     const dets = readDetections(shown);
-    console.log("Deteksi foto:", dets, "label mentah:", results?.boxes?.map((b) => b.name));
+    console.log("Deteksi foto (shown):", dets, "Raw:", rawDets);
+
     const ms = results?.speed?.inference;
     el.detectionCount.textContent = String(dets.length);
     el.inferenceTime.textContent = Number.isFinite(ms) ? ms.toFixed(1) : "—";
-    el.infoDetected.textContent = dets.length ? "Ya" : "Tidak";
-    renderPlant(dets, dets.length ? "" : "Tidak ada daun terdeteksi. Coba foto ulang dengan daun lebih dekat dan cahaya cukup.");
-    setStatus("Analisis selesai.", "ready");
+    el.infoDetected.textContent = dets.length ? "Ya" : rawDets.length ? "Terfilter" : "Kosong (0)";
+
+    renderPlant(
+      dets,
+      dets.length ? "" : "Tidak ada daun terdeteksi. Coba foto ulang dengan daun lebih dekat dan cahaya cukup.",
+      rawDets
+    );
+
+    if (!dets.length) {
+      setStatus(
+        rawDets.length
+          ? `Analisis selesai: ${rawDets.length} deteksi mentah ditahan oleh filter.`
+          : "Analisis selesai: model tidak mendeteksi objek apapun (array kosong).",
+        "error"
+      );
+    } else {
+      setStatus("Analisis selesai.", "ready");
+    }
   } catch (error) {
     console.error("Analisis gagal:", error);
     setStatus(`Analisis gagal: ${error?.message || "kesalahan tidak diketahui"}`, "error");
@@ -458,7 +510,7 @@ function capturePhoto() {
 }
 
 // Perkecil gambar unggahan (sisi terpanjang maks 1280px) dan ratakan transparansi
-// di atas abu-abu netral (#808080) agar tidak ada artefak resize dan false positive.
+// di atas abu-abu gelap (#404040) agar tidak ada artefak resize dan false positive.
 const MAX_IMAGE_SIDE = 1280;
 const NEUTRAL_BG = "#404040";
 
