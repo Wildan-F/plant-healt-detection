@@ -7,7 +7,8 @@ import { YOLO, annotate } from "@ultralytics/yolo";
  */
 const CONFIG = Object.freeze({
   defaultModelPath: "models/best (2).onnx",
-  confidence: 0.3, // ambang yang sama untuk live dan foto agar hasilnya konsisten
+  confidence: 0.3, // ambang kotak deteksi (live dan foto sama)
+  diseasedMin: 0.5, // Diseased hanya menjadi hasil jika skornya minimal ini; mencegah daun sehat dianggap sakit
   facingMode: "environment",
   camera: { width: 1280, height: 960 },
   annotation: { lineWidth: 3, font: "600 14px Manrope, sans-serif", labels: true, keypoints: true },
@@ -157,6 +158,16 @@ function classBar(label, conf, color) {
   return row;
 }
 
+/* Keputusan: Diseased hanya jika skornya >= diseasedMin DAN lebih tinggi dari Healthy.
+   Jika tidak, Healthy bila ada; bila tidak ada keduanya, "Tidak yakin". */
+function decideVerdict(best) {
+  const sickScore = best.Diseased ?? 0;
+  const healthyScore = best.Healthy ?? 0;
+  if (sickScore >= CONFIG.diseasedMin && sickScore > healthyScore) return "Diseased";
+  if (healthyScore > 0) return "Healthy";
+  return "Tidak yakin";
+}
+
 function renderPlant(dets, emptyMessage) {
   if (!dets.length) {
     el.plantResult.replaceChildren(h("div", "plant-empty", emptyMessage || "Ambil foto atau unggah gambar daun tomat untuk melihat hasil analisis."));
@@ -169,18 +180,23 @@ function renderPlant(dets, emptyMessage) {
     count[d.name] = (count[d.name] ?? 0) + 1;
   }
   const sick = count.Diseased ?? 0, healthy = count.Healthy ?? 0;
-  // Kelas dengan confidence tertinggi menentukan hasil; bila imbang, Diseased didahulukan.
-  let verdict = dets[0].name;
-  if (sick > 0 && healthy > 0) verdict = best.Diseased >= best.Healthy ? "Diseased" : "Healthy";
-  else if (sick > 0) verdict = "Diseased";
-  else if (healthy > 0) verdict = "Healthy";
-  const tone = verdict === "Diseased" ? "sick" : verdict === "Healthy" ? "healthy" : "neutral";
+  const verdict = decideVerdict(best);
+
+  if (verdict === "Tidak yakin") {
+    el.plantResult.replaceChildren(
+      h("div", "plant-empty", "Model belum yakin dengan hasil ini. Coba foto ulang dengan daun lebih dekat dan cahaya merata."),
+      h("p", "plant-disclaimer", "Hasil ini perkiraan dari model AI, bukan diagnosis ahli."));
+    setPlantBadge("Tidak yakin");
+    return;
+  }
+
+  const tone = verdict === "Diseased" ? "sick" : "healthy";
   const advice = PLANT_ADVICE[verdict];
-  const verdictConf = best[verdict] ?? dets[0].conf;
+  const verdictConf = best[verdict];
 
   const hero = h("div", `plant-hero tone-${tone}`);
   const left = h("div");
-  left.append(h("small", "", "Tomat"), h("h3", "", verdict), h("span", "plant-sub", advice ? advice.subtitle : `${dets.length} deteksi`));
+  left.append(h("small", "", "Tomat"), h("h3", "", verdict), h("span", "plant-sub", advice.subtitle));
   const conf = h("div", "plant-conf");
   const head = h("div", "plant-conf-head");
   head.append(h("span", "", "Tingkat keyakinan"), h("b", "", `${Math.round(verdictConf * 100)}%`));
@@ -195,14 +211,12 @@ function renderPlant(dets, emptyMessage) {
   const total = sick + healthy;
   const countText = total > 1 ? ` (${sick} Diseased, ${healthy} Healthy dari ${total} deteksi)` : "";
   const noteA = h("div", "plant-note");
-  noteA.append(h("h4", "", "Kondisi"), h("p", "", (advice ? advice.condition : `Terdeteksi kelas ${verdict}.`) + countText));
+  noteA.append(h("h4", "", "Kondisi"), h("p", "", advice.condition + countText));
   const noteB = h("div", "plant-note");
   noteB.append(h("h4", "", "Saran perawatan"));
-  if (advice) {
-    const ul = h("ul");
-    for (const tip of advice.tips) ul.append(h("li", "", tip));
-    noteB.append(ul);
-  } else noteB.append(h("p", "", "Belum ada saran untuk kelas ini."));
+  const ul = h("ul");
+  for (const tip of advice.tips) ul.append(h("li", "", tip));
+  noteB.append(ul);
   grid.append(noteA, noteB);
 
   const classes = h("div", "plant-classes");
@@ -213,7 +227,7 @@ function renderPlant(dets, emptyMessage) {
   const disclaimer = h("p", "plant-disclaimer",
     "Hasil ini perkiraan dari model AI yang hanya membedakan Healthy dan Diseased, bukan diagnosis ahli. Untuk kasus serius, konsultasikan dengan penyuluh pertanian.");
   el.plantResult.replaceChildren(hero, grid, classes, disclaimer);
-  setPlantBadge(advice ? advice.subtitle : "Terdeteksi", tone === "neutral" ? "" : tone);
+  setPlantBadge(advice.subtitle, tone);
 }
 
 function clearResult() {
@@ -286,6 +300,13 @@ function setImageSource(url) {
   state.imageUrl = url;
 }
 
+/* Kotak yang ditampilkan dan dihitung harus sama dengan yang dipakai panel hasil. */
+function visibleResults(results) {
+  const boxes = Array.isArray(results?.boxes) ? results.boxes : [];
+  const kept = boxes.filter((b) => normalizeLabel(b.name) !== "Diseased" || Number(b.conf) >= CONFIG.diseasedMin);
+  return { ...results, boxes: kept };
+}
+
 async function analyze(image) {
   if (!state.model) { setStatus("Foto siap. Menunggu model selesai dimuat.", "ready"); return; }
   state.busy = true;
@@ -298,8 +319,9 @@ async function analyze(image) {
     frame.getContext("2d").drawImage(image, 0, 0);
     const results = await state.model.predict(frame, { conf: CONFIG.confidence });
     normalizeResults(results);
-    await annotate(el.canvas, frame, results, CONFIG.annotation);
-    const dets = readDetections(results);
+    const shown = visibleResults(results);
+    await annotate(el.canvas, frame, shown, CONFIG.annotation);
+    const dets = readDetections(shown);
     console.log("Deteksi foto:", dets, "label mentah:", results?.boxes?.map((b) => b.name));
     const ms = results?.speed?.inference;
     el.detectionCount.textContent = String(dets.length);
@@ -402,9 +424,10 @@ async function runCameraLoop() {
     const results = await state.model.predict(el.video, { conf: CONFIG.confidence });
     if (state.cameraOn) {
       normalizeResults(results);
-      await annotate(el.canvas, el.video, results, CONFIG.annotation);
+      const shown = visibleResults(results);
+      await annotate(el.canvas, el.video, shown, CONFIG.annotation);
       const ms = results?.speed?.inference;
-      el.detectionCount.textContent = String(readDetections(results).length);
+      el.detectionCount.textContent = String(readDetections(shown).length);
       el.inferenceTime.textContent = Number.isFinite(ms) ? ms.toFixed(1) : "—";
     }
   } catch (error) {
@@ -415,7 +438,8 @@ async function runCameraLoop() {
   } finally {
     state.loopActive = false;
   }
-  if (!failed && state.cameraOn) state.frameRequest = requestAnimationFrame(runCameraLoop);
+  // Jeda ~80ms antar frame agar perangkat tidak cepat panas.
+  if (!failed && state.cameraOn) state.waitTimer = setTimeout(runCameraLoop, 80);
 }
 
 function capturePhoto() {
@@ -433,21 +457,30 @@ function capturePhoto() {
   }, "image/jpeg", 0.92);
 }
 
-// PNG berlatar transparan menjadi hitam saat dibaca model; ratakan di atas latar putih (JPEG).
-async function flattenOnWhite(file) {
+// Perkecil gambar unggahan (sisi terpanjang maks 1280px) dan ratakan transparansi
+// di atas abu-abu netral (#808080) agar tidak ada artefak resize dan false positive.
+const MAX_IMAGE_SIDE = 1280;
+const NEUTRAL_BG = "#808080";
+
+async function prepareImage(file) {
   try {
     const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(bmp.width, bmp.height));
+    const w = Math.round(bmp.width * scale);
+    const hgt = Math.round(bmp.height * scale);
     const c = document.createElement("canvas");
-    c.width = bmp.width;
-    c.height = bmp.height;
+    c.width = w;
+    c.height = hgt;
     const ctx = c.getContext("2d");
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.drawImage(bmp, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.fillStyle = NEUTRAL_BG;
+    ctx.fillRect(0, 0, w, hgt);
+    ctx.drawImage(bmp, 0, 0, w, hgt);
     bmp.close?.();
     const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.92));
     if (blob) return URL.createObjectURL(blob);
-  } catch (error) { console.warn("Gagal meratakan gambar, memakai file asli:", error); }
+  } catch (error) { console.warn("Gagal menyiapkan gambar, memakai file asli:", error); }
   return URL.createObjectURL(file);
 }
 
@@ -455,7 +488,7 @@ async function analyzeFile(file) {
   if (!file) return;
   if (!file.type.startsWith("image/")) { setStatus("Pilih file gambar yang didukung.", "error"); return; }
   stopCamera();
-  loadAndAnalyze(await flattenOnWhite(file), "file", `Gambar lokal: ${file.name}`);
+  loadAndAnalyze(await prepareImage(file), "file", `Gambar lokal: ${file.name}`);
 }
 
 function clearAll() {
@@ -510,6 +543,9 @@ try {
     if (!localStorage.getItem("theme")) applyTheme(e.matches ? "dark" : "light", false);
   });
 } catch { /* abaikan */ }
+
+// Matikan kamera otomatis saat halaman ditutup atau dimuat ulang.
+window.addEventListener("beforeunload", () => stopCamera());
 
 applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light", false);
 setPreviewMode("STANDBY");
