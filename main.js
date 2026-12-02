@@ -4,7 +4,7 @@ import { YOLO, annotate } from "@ultralytics/yolo";
  * Deteksi Kesehatan Daun Tomat — YOLO26n di browser (Single Pass, 512x512)
  */
 const CONFIG = Object.freeze({
-  defaultModelPath: "models/best (2).onnx",
+  defaultModelPath: "models/best.onnx",
   confidence: 0.3, // ambang minimal kotak deteksi
   diseasedMin: 0.55, // Diseased butuh skor minimal 55% agar cahaya kuning/backlight tidak mudah dianggap sakit
   facingMode: "environment",
