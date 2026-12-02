@@ -151,24 +151,6 @@ button, input { font: inherit; color: inherit; }
 .btn.is-paused { background: var(--green-soft); border-color: var(--green); color: var(--green-ink); }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 
-.slider-box { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
-.slider-box label { display: flex; align-items: center; font-weight: 700; font-size: .9rem; margin-bottom: 10px; }
-.slider-box p { margin-top: 8px; color: var(--muted); font-size: .82rem; }
-.slider-box output { font-weight: 800; color: var(--green-ink); }
-#confidence {
-  -webkit-appearance: none; appearance: none; width: 100%; height: 20px; margin: 0; background: transparent; cursor: pointer;
-  --fill: 50%;
-}
-#confidence::-webkit-slider-runnable-track {
-  height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--green) var(--fill), var(--line) var(--fill));
-}
-#confidence::-moz-range-track { height: 6px; border-radius: 3px; background: var(--line); }
-#confidence::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--green); }
-#confidence::-webkit-slider-thumb {
-  -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%;
-  background: var(--raised); border: 3px solid var(--green);
-}
-#confidence::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--raised); border: 3px solid var(--green); }
 
 /* Hasil analisis */
 .plant-badge {
@@ -212,29 +194,16 @@ button, input { font: inherit; color: inherit; }
 .tile { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; background: var(--green-soft); }
 .tile span { color: var(--muted); font-size: .75rem; font-weight: 600; }
 .tile b { font-size: .92rem; overflow-wrap: anywhere; }
+.tile.wide { grid-column: 1 / -1; }
 .tile.is-off { background: var(--surface); }
 .tile.is-off b { color: var(--muted); }
 .tile.is-error { background: var(--red-soft); }
 .tile.is-error b { color: var(--red); }
-.metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; text-align: center; }
+.metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 12px; text-align: center; }
 .metrics div { padding: 8px 4px; border: 1px solid var(--line); border-radius: 10px; }
 .metrics dt { color: var(--muted); font-size: .7rem; font-weight: 600; }
 .metrics dd { font-size: 1.15rem; font-weight: 800; }
 
-/* Daftar deteksi */
-.detection-list, .summary-list { display: grid; gap: 8px; }
-.detection-list { max-height: 260px; overflow-y: auto; }
-.detection-item { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
-.detection-swatch { flex: none; width: 12px; height: 12px; border-radius: 4px; background: var(--swatch, var(--muted)); }
-.detection-info { display: grid; margin-right: auto; min-width: 0; }
-.detection-name { font-weight: 700; }
-.detection-meta { color: var(--muted); font-size: .72rem; }
-.detection-score { font-weight: 800; font-variant-numeric: tabular-nums; }
-.list-empty { display: flex; align-items: center; gap: 10px; padding: 14px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: .88rem; }
-.list-empty-icon { color: var(--green); font-weight: 800; }
-.summary-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-radius: 10px; background: var(--surface); border-left: 4px solid var(--c, var(--muted)); }
-.summary-item .qty { font-weight: 800; }
-.summary-empty { color: var(--muted); font-size: .85rem; }
 
 .foot { max-width: 1240px; margin: 0 auto; padding: 8px 24px 32px; color: var(--muted); font-size: .8rem; }
 
@@ -248,9 +217,17 @@ button, input { font: inherit; color: inherit; }
   .panel { padding: 14px; }
   .controls .btn { flex: 1 1 calc(50% - 8px); padding: 0 10px; }
   .controls .btn.primary { flex-basis: 100%; }
-  .metrics { grid-template-columns: repeat(2, 1fr); }
   .brand p { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Kartu unggah mandiri */
+.upload-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  padding: 18px; border: 2px dashed var(--green); border-radius: var(--radius); background: var(--green-soft);
+}
+.upload-card h2 { font-size: 1.02rem; font-weight: 800; }
+.upload-card p { color: var(--muted); font-size: .86rem; max-width: 30ch; }
+.upload-card .btn { flex: none; }
