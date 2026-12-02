@@ -72,17 +72,10 @@
 
       <div class="controls">
         <button class="btn primary" id="start-camera" type="button">Nyalakan kamera</button>
-        <button class="btn" id="pause-btn" type="button" disabled>Pause</button>
-        <button class="btn" id="stop-camera" type="button" disabled>Matikan kamera</button>
-        <button class="btn" id="choose-image" type="button">Unggah gambar</button>
-        <button class="btn ghost" id="clear-preview" type="button">Bersihkan</button>
-        <input id="image-file" type="file" accept="image/*" hidden>
-      </div>
-
-      <div class="slider-box">
-        <label for="confidence">Ambang confidence <span class="chip small" id="chip-confidence">0.50</span></label>
-        <input id="confidence" type="range" min="0.05" max="0.95" step="0.01" value="0.5" aria-describedby="confidence-help">
-        <p id="confidence-help">Nilai <output id="confidence-value">0.50</output> berarti hanya prediksi dengan keyakinan sebesar itu atau lebih yang ditampilkan. Geser lalu lepas untuk menganalisis ulang gambar.</p>
+        <button class="btn primary" id="capture-btn" type="button" hidden>Ambil foto</button>
+        <button class="btn primary" id="retake-btn" type="button" hidden>Foto ulang</button>
+        <button class="btn" id="stop-camera" type="button" hidden>Matikan kamera</button>
+        <button class="btn ghost" id="clear-preview" type="button" hidden>Bersihkan</button>
       </div>
     </section>
 
@@ -104,26 +97,22 @@
         <div class="tiles">
           <div class="tile" id="tile-camera"><span>Kamera</span><b id="info-camera">Nonaktif</b></div>
           <div class="tile" id="tile-status"><span>Status</span><b id="info-status">Menunggu</b></div>
-          <div class="tile"><span>Model</span><b id="info-model">—</b></div>
-          <div class="tile"><span>Kelas terdeteksi</span><b id="info-classes">0 kelas</b></div>
+          <div class="tile wide"><span>Gambar terdeteksi</span><b id="info-detected">—</b></div>
         </div>
         <dl class="metrics">
-          <div><dt>Deteksi</dt><dd id="detection-count">—</dd></div>
-          <div><dt>Kelas</dt><dd id="metric-classes">—</dd></div>
+          <div><dt>Objek ditemukan</dt><dd id="detection-count">—</dd></div>
           <div><dt>Inferensi (ms)</dt><dd id="inference-time">—</dd></div>
-          <div><dt>FPS</dt><dd id="fps-value">—</dd></div>
         </dl>
       </section>
 
-      <section class="panel" aria-labelledby="list-title">
-        <div class="panel-head">
-          <h2 id="list-title">Daftar deteksi</h2>
-          <span class="count" id="detection-badge">0</span>
+      <div class="upload-card">
+        <div>
+          <h2>Punya foto daun?</h2>
+          <p>Pilih gambar dari galeri atau perangkat Anda untuk dianalisis sekali.</p>
         </div>
-        <div id="detection-list" class="detection-list"></div>
-        <h3 class="sub">Ringkasan per kelas</h3>
-        <div id="summary-list" class="summary-list"></div>
-      </section>
+        <button class="btn primary" id="choose-image" type="button">Unggah gambar</button>
+        <input id="image-file" type="file" accept="image/*" hidden>
+      </div>
     </aside>
   </main>
 
