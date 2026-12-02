@@ -7,7 +7,8 @@ import { YOLO, annotate } from "@ultralytics/yolo";
  */
 const CONFIG = Object.freeze({
   defaultModelPath: "models/best (2).onnx",
-  confidence: 0.5,
+  confidence: 0.5, // deteksi live: lebih ketat agar kotak tidak berisik
+  photoConfidence: 0.25, // analisis foto: lebih sensitif agar kelas Healthy tidak terlewat
   facingMode: "environment",
   camera: { width: 1280, height: 960 },
   annotation: { lineWidth: 3, font: "600 14px Manrope, sans-serif", labels: true, keypoints: true },
@@ -169,8 +170,11 @@ function renderPlant(dets, emptyMessage) {
     count[d.name] = (count[d.name] ?? 0) + 1;
   }
   const sick = count.Diseased ?? 0, healthy = count.Healthy ?? 0;
-  // Satu daun sakit saja sudah membuat hasil keseluruhan "Diseased".
-  const verdict = sick > 0 ? "Diseased" : healthy > 0 ? "Healthy" : dets[0].name;
+  // Kelas dengan confidence tertinggi menentukan hasil; bila imbang, Diseased didahulukan.
+  let verdict = dets[0].name;
+  if (sick > 0 && healthy > 0) verdict = best.Diseased >= best.Healthy ? "Diseased" : "Healthy";
+  else if (sick > 0) verdict = "Diseased";
+  else if (healthy > 0) verdict = "Healthy";
   const tone = verdict === "Diseased" ? "sick" : verdict === "Healthy" ? "healthy" : "neutral";
   const advice = PLANT_ADVICE[verdict];
   const verdictConf = best[verdict] ?? dets[0].conf;
@@ -289,10 +293,11 @@ async function analyze(image) {
   syncButtons();
   try {
     setStatus("Menganalisis foto…", "loading");
-    const results = await state.model.predict(image, { conf: CONFIG.confidence });
+    const results = await state.model.predict(image, { conf: CONFIG.photoConfidence });
     normalizeResults(results);
     await annotate(el.canvas, image, results, CONFIG.annotation);
     const dets = readDetections(results);
+    console.debug("Deteksi foto:", dets, "label mentah:", results?.boxes?.map((b) => b.name));
     const ms = results?.speed?.inference;
     el.detectionCount.textContent = String(dets.length);
     el.inferenceTime.textContent = Number.isFinite(ms) ? ms.toFixed(1) : "—";
