@@ -7,8 +7,7 @@ import { YOLO, annotate } from "@ultralytics/yolo";
  */
 const CONFIG = Object.freeze({
   defaultModelPath: "models/best (2).onnx",
-  confidence: 0.5, // deteksi live: lebih ketat agar kotak tidak berisik
-  photoConfidence: 0.25, // analisis foto: lebih sensitif agar kelas Healthy tidak terlewat
+  confidence: 0.3, // ambang yang sama untuk live dan foto agar hasilnya konsisten
   facingMode: "environment",
   camera: { width: 1280, height: 960 },
   annotation: { lineWidth: 3, font: "600 14px Manrope, sans-serif", labels: true, keypoints: true },
@@ -293,11 +292,15 @@ async function analyze(image) {
   syncButtons();
   try {
     setStatus("Menganalisis foto…", "loading");
-    const results = await state.model.predict(image, { conf: CONFIG.photoConfidence });
+    const frame = document.createElement("canvas");
+    frame.width = image.naturalWidth || image.width;
+    frame.height = image.naturalHeight || image.height;
+    frame.getContext("2d").drawImage(image, 0, 0);
+    const results = await state.model.predict(frame, { conf: CONFIG.confidence });
     normalizeResults(results);
-    await annotate(el.canvas, image, results, CONFIG.annotation);
+    await annotate(el.canvas, frame, results, CONFIG.annotation);
     const dets = readDetections(results);
-    console.debug("Deteksi foto:", dets, "label mentah:", results?.boxes?.map((b) => b.name));
+    console.log("Deteksi foto:", dets, "label mentah:", results?.boxes?.map((b) => b.name));
     const ms = results?.speed?.inference;
     el.detectionCount.textContent = String(dets.length);
     el.inferenceTime.textContent = Number.isFinite(ms) ? ms.toFixed(1) : "—";
@@ -430,11 +433,29 @@ function capturePhoto() {
   }, "image/jpeg", 0.92);
 }
 
-function analyzeFile(file) {
+// PNG berlatar transparan menjadi hitam saat dibaca model; ratakan di atas latar putih (JPEG).
+async function flattenOnWhite(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const c = document.createElement("canvas");
+    c.width = bmp.width;
+    c.height = bmp.height;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(bmp, 0, 0);
+    bmp.close?.();
+    const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.92));
+    if (blob) return URL.createObjectURL(blob);
+  } catch (error) { console.warn("Gagal meratakan gambar, memakai file asli:", error); }
+  return URL.createObjectURL(file);
+}
+
+async function analyzeFile(file) {
   if (!file) return;
   if (!file.type.startsWith("image/")) { setStatus("Pilih file gambar yang didukung.", "error"); return; }
   stopCamera();
-  loadAndAnalyze(URL.createObjectURL(file), "file", `Gambar lokal: ${file.name}`);
+  loadAndAnalyze(await flattenOnWhite(file), "file", `Gambar lokal: ${file.name}`);
 }
 
 function clearAll() {
