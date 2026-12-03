@@ -134,7 +134,7 @@ https://wildan-f.github.io/plant-healt-detection/
 │       └── pages.yml       # Workflow deployment GitHub Pages
 ├── models/
 │   └── best.onnx           # Model deteksi (sesuaikan nama file)
-├── app.js                  # Pemuatan model, inferensi, dan logika UI
+├── main.js                  # Pemuatan model, inferensi, dan logika UI
 ├── index.html              # Markup aplikasi dan import map
 ├── style.css               # Layout dan gaya visual
 ├── LICENSE                 # GNU Affero General Public License v3.0
