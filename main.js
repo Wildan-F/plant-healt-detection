@@ -6,7 +6,7 @@ import { YOLO, annotate } from "@ultralytics/yolo";
  * (kondisi, saran, skor) hanya muncul lewat "Ambil foto" atau unggah gambar: satu foto = satu skor.
  */
 const CONFIG = Object.freeze({
-  defaultModelPath: "models/best (2).onnx",
+  defaultModelPath: "models/best.onnx",
   confidence: 0.3, // ambang kotak deteksi (live dan foto sama)
   diseasedMin: 0.38, // Diseased hanya menjadi hasil jika skornya minimal ini; mencegah daun sehat dianggap sakit
   facingMode: "environment",
